@@ -98,4 +98,45 @@ class JsonParityTest < Minitest::Test
     doc = JSON.generate("msg" => "line1\nline2\t\"q\"")
     assert_equal "line1\nline2\t\"q\"", J.get_str(doc, "msg")
   end
+
+  # ---- \uXXXX escapes (0.2.1) ----
+  # A client that escapes non-ASCII (Python's json.dumps by default, any
+  # ascii_only encoder) sends these; they decode to UTF-8 as CRuby does.
+
+  def test_get_str_decodes_unicode_escapes_like_cruby
+    ["été", "naïve café", "日本語", "€ 5", "mixed é 日 x"].each do |text|
+      doc = JSON.generate({ "msg" => text }, ascii_only: true)
+      assert_includes doc, '\u'
+      got = J.get_str(doc, "msg")
+      assert_equal text, got
+      assert_equal Encoding::UTF_8, got.encoding
+      assert_predicate got, :valid_encoding?
+    end
+  end
+
+  def test_get_str_decodes_escaped_ascii
+    doc = '{"msg":"' + '\u' + '0041' + '\u' + '002fb"}'
+    assert_equal "A/b", J.get_str(doc, "msg")
+  end
+
+  def test_get_str_decodes_surrogate_pairs
+    text = "ok 😀 𝄞 done"
+    doc = JSON.generate({ "msg" => text }, ascii_only: true)
+    assert_includes doc, '\ud83d\ude00'
+    assert_equal text, J.get_str(doc, "msg")
+  end
+
+  def test_get_str_lone_surrogate_is_replacement_character
+    assert_equal "a\u{FFFD}b", J.get_str('{"msg":"a\ud83db"}', "msg")
+    assert_equal "a\u{FFFD}b", J.get_str('{"msg":"a\ude00b"}', "msg")
+  end
+
+  def test_get_str_malformed_unicode_escape_does_not_raise
+    assert_equal "a?zz", J.get_str('{"msg":"a\uzz"}', "msg")
+  end
+
+  def test_value_after_unicode_escape_is_still_found
+    doc = JSON.generate({ "a" => "é😀", "b" => "next" }, ascii_only: true)
+    assert_equal "next", J.get_str(doc, "b")
+  end
 end

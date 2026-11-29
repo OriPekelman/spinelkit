@@ -2,6 +2,20 @@
 
 All notable changes to SpinelKit are documented here.
 
+## [0.2.1] - 2026-11-29
+
+Maintenance release on the 0.2 line (the last with `SpinelKit::Json`; 0.3.0
+retired the codec).
+
+### Fixed
+- **`SpinelKit::Json` decoder: `\uXXXX` escapes above ASCII decoded to `?`.**
+  `get_str` kept only the low byte of a two-digit escape and gave up on the
+  rest, so a body from a client that escapes non-ASCII (Python's
+  `json.dumps` by default) lost its text: `"\u00e9t\u00e9"` became `?t?`.
+  Escapes now decode to the UTF-8 bytes of the code point; a surrogate pair
+  is one code point; a surrogate on its own becomes U+FFFD. A malformed
+  escape still yields `?` and never raises.
+
 ## [0.2.0] - 2026-06-08
 
 ### Added
